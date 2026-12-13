@@ -130,3 +130,14 @@ body { min-height: 100svh; }
 .acct-tabs button:hover:not(:disabled) { color: var(--white); border-color: rgba(254, 210, 137, 0.4); }
 .acct-tabs button.on { background: linear-gradient(135deg, rgba(226, 166, 92, 0.3), rgba(254, 210, 137, 0.12)); border-color: rgba(226, 166, 92, 0.6); color: var(--white); cursor: default; }
 .acct-tabs button:disabled:not(.on) { opacity: 0.6; cursor: wait; }
+
+/* Folha de pagamentos à quinta (células editáveis, como no Excel) */
+.tbl.sheet { min-width: 640px; }
+.tbl.sheet td { padding: 4px 6px; }
+.tbl.sheet tfoot td { padding: 10px 14px; border-top: 1px solid var(--glass-border); }
+.tbl.sheet .cell { width: 100%; background: transparent; border: 1px solid transparent; border-radius: 8px; padding: 8px; color: inherit; font: inherit; font-size: 16px; }
+.tbl.sheet .cell:hover { border-color: rgba(255, 255, 255, 0.12); }
+.tbl.sheet .cell:focus { outline: none; border-color: var(--accent); background: rgba(255, 255, 255, 0.04); }
+.tbl.sheet .cell.num { text-align: right; }
+.tbl.sheet tr.new td { background: rgba(226, 166, 92, 0.06); }
+.tbl.sheet .cell[type='date'] { color-scheme: dark; }

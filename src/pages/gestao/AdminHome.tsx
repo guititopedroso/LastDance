@@ -7,7 +7,7 @@ import { Kpi, Modal, Tabs, newPassword, toast } from '../../components/ui'
 import { cashIn, dateLong, dateShort, eur, eventPrice, eventStats, eventWhen, isCancelled, refundPending, refunded, sellersLabel } from '../../data/logic'
 import { uid } from '../../data/seed'
 import { API_MODE, hasDemoData, importDemoData, removeDemoData, update, useDB, useSession } from '../../data/store'
-import { CATEGORIES, CATEGORY_LABEL, EXPENSE_CATEGORIES, PARTNER_TYPES, type Category, type DB, type Expense, type Partner, type PartnerType, type Venue } from '../../data/types'
+import { CATEGORIES, CATEGORY_LABEL, EXPENSE_CATEGORIES, PARTNER_TYPES, type Category, type DB, type Expense, type Partner, type PartnerType, type Venue, type VenuePayment } from '../../data/types'
 
 type Tab = 'painel' | 'eventos' | 'inscricoes' | 'modalidades' | 'cancelamentos' | 'contas' | 'quintas' | 'parceiros' | 'despesas' | 'equipa'
 
@@ -291,6 +291,15 @@ function EventsTab() {
 function VenuesTab() {
   const db = useDB()
   const [edit, setEdit] = useState<Venue | null>(null)
+  const [openId, setOpenId] = useState<string | null>(null)
+  const open = db.venues.find((v) => v.id === openId)
+  if (open)
+    return (
+      <>
+        <VenuePage v={open} onBack={() => setOpenId(null)} onEdit={() => setEdit(open)} />
+        {edit && <VenueModal edit={edit} setEdit={setEdit} onDeleted={() => setOpenId(null)} />}
+      </>
+    )
   return (
     <>
       <div className="row between" style={{ marginBottom: 12 }}>
@@ -305,7 +314,7 @@ function VenuesTab() {
       </p>
       <div className="list">
         {db.venues.map((v) => (
-          <div key={v.id} className="list-item click" onClick={() => setEdit(v)}>
+          <div key={v.id} className="list-item click" onClick={() => setOpenId(v.id)}>
             <div className="grow">
               <div className="t">{v.name}</div>
               <div className="s">
@@ -313,12 +322,23 @@ function VenuesTab() {
                 {eur(v.costParty ?? v.costPerPerson)} · mínimo {v.minimum} · capacidade {v.capacity}
               </div>
             </div>
-            <span className="small muted">{db.events.filter((e) => e.venueId === v.id).length} evento(s)</span>
+            <span className="small muted">
+              {db.events.filter((e) => e.venueId === v.id).length} evento(s)
+              {v.payments?.length ? ` · pago ${eur(v.payments.reduce((a, x) => a + x.amount, 0))}` : ''}
+            </span>
             <span className="chev">›</span>
           </div>
         ))}
       </div>
-      {edit && (
+      {edit && <VenueModal edit={edit} setEdit={setEdit} onDeleted={() => setOpenId(null)} />}
+    </>
+  )
+}
+
+/** Formulário para criar ou editar os dados de uma quinta. */
+function VenueModal({ edit, setEdit, onDeleted }: { edit: Venue; setEdit: (v: Venue | null) => void; onDeleted: () => void }) {
+  const db = useDB()
+  return (
         <Modal onClose={() => setEdit(null)}>
           <h3>{edit.id ? 'Editar quinta' : 'Nova quinta'}</h3>
           <form
@@ -327,7 +347,8 @@ function VenuesTab() {
             onSubmit={(e) => {
               e.preventDefault()
               update((d) => {
-                if (edit.id) d.venues = d.venues.map((v) => (v.id === edit.id ? edit : v))
+                // os pagamentos não se mexem aqui (podem ter mudado enquanto o formulário estava aberto)
+                if (edit.id) d.venues = d.venues.map((v) => (v.id === edit.id ? { ...edit, payments: v.payments } : v))
                 else d.venues.push({ ...edit, id: 'v' + uid() })
               })
               setEdit(null)
@@ -382,10 +403,12 @@ function VenuesTab() {
                   className="btn btn-danger"
                   onClick={() => {
                     if (db.events.some((e) => e.venueId === edit.id)) return toast('Esta quinta tem eventos associados.')
+                    if (edit.payments?.length && !confirm(`Esta quinta tem ${edit.payments.length} pagamento(s) registado(s). Apagar a quinta e os pagamentos?`)) return
                     update((d) => {
                       d.venues = d.venues.filter((v) => v.id !== edit.id)
                     })
                     setEdit(null)
+                    onDeleted()
                   }}
                 >
                   Apagar
@@ -394,7 +417,179 @@ function VenuesTab() {
             </div>
           </form>
         </Modal>
+  )
+}
+
+const todayISO = () => new Date().toISOString().slice(0, 10)
+const blankVenuePay = () => ({ date: todayISO(), amount: '', to: '', notes: '' })
+
+/** Página de uma quinta: dados e a folha de pagamentos feitos à quinta (como uma folha de Excel). */
+function VenuePage({ v, onBack, onEdit }: { v: Venue; onBack: () => void; onEdit: () => void }) {
+  const db = useDB()
+  const [nw, setNw] = useState<ReturnType<typeof blankVenuePay> | null>(null)
+  const pays = [...(v.payments ?? [])].sort((a, b) => a.date.localeCompare(b.date))
+  const paid = Math.round(pays.reduce((s, x) => s + x.amount, 0) * 100) / 100
+  const evs = db.events.filter((e) => e.venueId === v.id)
+  const cost = Math.round(evs.reduce((s, e) => s + eventStats(e, db).venueCost, 0) * 100) / 100
+
+  const setPays = (fn: (ps: VenuePayment[]) => VenuePayment[]) =>
+    update((d) => {
+      const x = d.venues.find((y) => y.id === v.id)
+      if (x) x.payments = fn(x.payments ?? [])
+    })
+  const saveCell = (id: string, patch: Partial<VenuePayment>) => setPays((ps) => ps.map((x) => (x.id === id ? { ...x, ...patch } : x)))
+  const okNew = !!nw && /^\d{4}-\d{2}-\d{2}$/.test(nw.date) && +nw.amount > 0
+  const addNew = () => {
+    if (!nw || !okNew) return
+    setPays((ps) => [...ps, { id: 'vp' + uid(), date: nw.date, amount: Math.round(+nw.amount * 100) / 100, to: nw.to.trim(), notes: nw.notes.trim() || undefined }])
+    setNw(null)
+    toast('Pagamento registado.')
+  }
+
+  return (
+    <>
+      <button className="btn btn-ghost btn-sm" onClick={onBack} style={{ marginBottom: 12 }}>
+        ‹ Quintas
+      </button>
+      <div className="row between" style={{ marginBottom: 6 }}>
+        <h3>{v.name}</h3>
+        <button className="btn btn-ghost btn-sm" onClick={onEdit}>
+          Editar quinta
+        </button>
+      </div>
+      <p className="small muted" style={{ marginBottom: 14 }}>
+        All access {eur(v.costPerPerson)} · mínimo {v.minimum} · capacidade {v.capacity} · {evs.length} evento(s): {evs.map((e) => e.name).join(', ') || '—'}
+      </p>
+      <div className="grid-3" style={{ marginBottom: 16 }}>
+        <Kpi k="Custo previsto" v={eur(cost)} />
+        <Kpi k="Pago à quinta" v={eur(paid)} />
+        <Kpi k={cost - paid >= 0 ? 'Falta pagar' : 'Pago a mais'} v={eur(Math.abs(cost - paid))} />
+      </div>
+
+      <div className="row between" style={{ marginBottom: 10 }}>
+        <h3>Pagamentos à quinta</h3>
+        {!nw && (
+          <button className="btn btn-gold btn-sm" onClick={() => setNw(blankVenuePay())}>
+            + Nova linha
+          </button>
+        )}
+      </div>
+      <div className="table-wrap">
+        <table className="tbl sheet">
+          <thead>
+            <tr>
+              <th style={{ width: 150 }}>Dia do pagamento</th>
+              <th style={{ width: 120 }} className="num">
+                Valor (€)
+              </th>
+              <th style={{ width: 180 }}>Entregue a</th>
+              <th>Notas</th>
+              <th style={{ width: 44 }} />
+            </tr>
+          </thead>
+          <tbody>
+            {pays.map((x) => (
+              <tr key={`${x.id}:${x.date}:${x.amount}:${x.to}:${x.notes ?? ''}`}>
+                <td>
+                  <input
+                    className="cell"
+                    type="date"
+                    defaultValue={x.date}
+                    onBlur={(e) => /^\d{4}-\d{2}-\d{2}$/.test(e.target.value) && e.target.value !== x.date && saveCell(x.id, { date: e.target.value })}
+                  />
+                </td>
+                <td>
+                  <input
+                    className="cell num"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    defaultValue={x.amount.toFixed(2)}
+                    onBlur={(e) => +e.target.value > 0 && +e.target.value !== x.amount && saveCell(x.id, { amount: Math.round(+e.target.value * 100) / 100 })}
+                  />
+                </td>
+                <td>
+                  <input className="cell" defaultValue={x.to} placeholder="—" onBlur={(e) => e.target.value.trim() !== x.to && saveCell(x.id, { to: e.target.value.trim() })} />
+                </td>
+                <td>
+                  <input
+                    className="cell"
+                    defaultValue={x.notes ?? ''}
+                    placeholder="—"
+                    onBlur={(e) => e.target.value.trim() !== (x.notes ?? '') && saveCell(x.id, { notes: e.target.value.trim() || undefined })}
+                  />
+                </td>
+                <td>
+                  <button
+                    className="btn btn-ghost btn-sm"
+                    aria-label="Apagar linha"
+                    onClick={() => confirm(`Apagar o pagamento de ${eur(x.amount)} de ${dateShort(x.date)}?`) && setPays((ps) => ps.filter((y) => y.id !== x.id))}
+                  >
+                    ✕
+                  </button>
+                </td>
+              </tr>
+            ))}
+            {nw && (
+              <tr className="new">
+                <td>
+                  <input className="cell" type="date" required value={nw.date} onChange={(e) => setNw({ ...nw, date: e.target.value })} />
+                </td>
+                <td>
+                  <input className="cell num" type="number" step="0.01" min="0" placeholder="0,00" autoFocus value={nw.amount} onChange={(e) => setNw({ ...nw, amount: e.target.value })} />
+                </td>
+                <td>
+                  <input className="cell" placeholder="Nome de quem recebeu" value={nw.to} onChange={(e) => setNw({ ...nw, to: e.target.value })} />
+                </td>
+                <td>
+                  <input
+                    className="cell"
+                    placeholder="Notas (opcional)"
+                    value={nw.notes}
+                    onChange={(e) => setNw({ ...nw, notes: e.target.value })}
+                    onKeyDown={(e) => e.key === 'Enter' && addNew()}
+                  />
+                </td>
+                <td />
+              </tr>
+            )}
+            {!pays.length && !nw && (
+              <tr>
+                <td colSpan={5} className="small muted">
+                  Ainda não há pagamentos registados. Carrega em «+ Nova linha».
+                </td>
+              </tr>
+            )}
+          </tbody>
+          {pays.length > 0 && (
+            <tfoot>
+              <tr>
+                <td>
+                  <b>Total</b>
+                </td>
+                <td className="num">
+                  <b>{eur(paid)}</b>
+                </td>
+                <td colSpan={3} />
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
+      {nw && (
+        <div className="row" style={{ marginTop: 10 }}>
+          <button className="btn btn-gold btn-sm" disabled={!okNew} onClick={addNew}>
+            Guardar linha
+          </button>
+          <button className="btn btn-ghost btn-sm" onClick={() => setNw(null)}>
+            Cancelar
+          </button>
+          {!okNew && <span className="small muted">Indica o dia e o valor.</span>}
+        </div>
       )}
+      <p className="small muted" style={{ marginTop: 10 }}>
+        Para corrigir uma linha, clica na célula e escreve: fica guardado quando sais da célula. O custo previsto soma o custo da quinta em todos os eventos desta quinta.
+      </p>
     </>
   )
 }

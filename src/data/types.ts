@@ -229,6 +229,18 @@ export interface Venue {
   costParty?: number
   minimum: number
   capacity: number
+  /** Pagamentos feitos à quinta (só a administração vê) */
+  payments?: VenuePayment[]
+}
+
+export interface VenuePayment {
+  id: string
+  /** Dia em que foi pago (AAAA-MM-DD) */
+  date: string
+  amount: number
+  /** A quem foi entregue */
+  to: string
+  notes?: string
 }
 
 export const PARTNER_TYPES = ['DJ', 'Videógrafo', 'Fotógrafo', 'Som'] as const
