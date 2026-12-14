@@ -465,7 +465,7 @@ const MAX_GUESTS = 10;
 function guest_create_error(array $me, array $new, array $changed): ?string
 {
   $host = fetch_row('participants', $me['id']);
-  // Exceção: quem recebeu a inscrição como oferta (adicionado pelo promotor-chefe) também pode
+  // Exceção: quem recebeu a inscrição como oferta (dada pela administração) também pode
   if (!$host || !empty($host['hostId']) || (!empty($host['addedBy']) && empty($host['offer'])) || !empty($host['cancelledAt']))
     return 'Só quem se inscreveu com o código do evento pode adicionar acompanhantes.';
   $ev = event_obj((string)$host['eventId']);

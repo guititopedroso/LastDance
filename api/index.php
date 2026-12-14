@@ -289,7 +289,7 @@ function apply_op(array $me, array $op): ?string
       } else {
         $new['addedBy'] = $me['id'];
         $new['hostId'] = null;
-        if ($me['role'] !== 'promotor_chefe') $new['offer'] = 0;
+        if (!empty($new['offer'])) return 'Só a administração pode dar ofertas.';
       }
     }
     // Modalidade e extras: o preço de cada prestação é sempre recalculado aqui

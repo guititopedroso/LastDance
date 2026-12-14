@@ -983,7 +983,7 @@ function AddPersonModal({ eventId, user, onClose }: { eventId: string; user: Use
         diet: f.diet,
         consent: null,
         createdAt: new Date().toISOString(),
-        offer: perms.edit && f.offer,
+        offer: perms.admin && f.offer, // só a administração dá ofertas
         payments: [],
         qr: `LD-${ev.code}-${id.toUpperCase()}`,
         guardianName: f.guardianName || undefined,
@@ -1075,12 +1075,12 @@ function AddPersonModal({ eventId, user, onClose }: { eventId: string; user: Use
             ))}
           </div>
         )}
-        {perms.edit && (
+        {perms.admin && (
           <label className="check">
             <input type="checkbox" checked={f.offer} onChange={(e) => setF({ ...f, offer: e.target.checked })} /> Oferta (não paga)
           </label>
         )}
-        <div className="alert alert-info small">{f.offer && perms.edit ? 'Oferta: não paga nada.' : `Vai pagar ${eur(personPrice(ev, mod || undefined, ext))} em ${ev.installments.length} prestações.`}</div>
+        <div className="alert alert-info small">{f.offer && perms.admin ? 'Oferta: não paga nada.' : `Vai pagar ${eur(personPrice(ev, mod || undefined, ext))} em ${ev.installments.length} prestações.`}</div>
         <button className="btn btn-gold">Adicionar</button>
       </form>
     </Modal>
