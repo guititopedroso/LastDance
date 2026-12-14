@@ -136,6 +136,15 @@ function GuestFields({ ev, f, setF, isNew }: { ev: LDEvent; f: GuestForm; setF: 
 const valid = (f: GuestForm, isNew: boolean, ev: LDEvent) =>
   f.name.trim().length >= 3 && validBirth(f.birth) && guestModOk(ev, f.birth, f.mod || undefined) && (!isNew || f.consent) && (f.pay !== '' || formPrice(ev, f) <= 0)
 
+/** O que falta preencher para o botão «Adicionar acompanhante» ficar ativo. */
+const missingFields = (f: GuestForm, ev: LDEvent) =>
+  [
+    f.name.trim().length < 3 && 'o nome completo',
+    !validBirth(f.birth) && 'a data de nascimento',
+    validBirth(f.birth) && f.pay === '' && formPrice(ev, f) > 0 && 'como vai pagar',
+    !f.consent && 'aceitar a política de privacidade',
+  ].filter(Boolean) as string[]
+
 /** Prestações de um acompanhante (separadas das do aluno). */
 function GuestInstallments({ g, ev }: { g: Participant; ev: LDEvent }) {
   const rows = plan(g, ev)
@@ -357,6 +366,11 @@ export function GuestsCard({ host, ev, past }: { host: Participant; ev: LDEvent;
                 : `${f.name.trim().split(' ')[0] || 'O acompanhante'} paga ${eur(formPrice(ev, f))}${f.pay === 'full' ? ' de uma vez' : f.pay === 'inst' ? ` em ${ev.installments.length} prestações` : ''}, que tu entregas ao promotor.`}
           </div>
           <div className="row">
+            {missingFields(f, ev).length > 0 && (
+              <p className="small muted" style={{ flexBasis: '100%', margin: 0 }}>
+                Falta: {missingFields(f, ev).join(', ')}.
+              </p>
+            )}
             <button className="btn btn-gold btn-sm" disabled={!valid(f, true, ev)} onClick={add}>
               Adicionar acompanhante
             </button>

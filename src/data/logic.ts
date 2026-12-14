@@ -43,8 +43,6 @@ export const emailInUse = (d: DB, email: string, exceptId?: string) => {
 
 /** Acompanhante adicionado por um aluno (sem conta própria). */
 export const isGuest = (p: Participant) => !!p.hostId
-/** Pode adicionar acompanhantes: inscreveu-se sozinho com o código do evento e não cancelou. */
-/** Pode levar acompanhantes: quem se inscreveu com o código, ou quem recebeu a inscrição como oferta. */
 /** Inscrição de aluno com este email (para ligar uma conta da equipa à mesma pessoa). */
 export const studentByEmail = (d: DB, email: string) => {
   const e = email.trim().toLowerCase()
@@ -52,7 +50,11 @@ export const studentByEmail = (d: DB, email: string) => {
   return d.participants.filter((p) => !p.hostId && !isCancelled(p) && p.email.toLowerCase() === e).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
 }
 
-export const canHost = (p: Participant) => !p.hostId && (!p.addedBy || !!p.offer) && !isCancelled(p)
+/**
+ * Pode levar acompanhantes: todos os finalistas (inscritos com o código ou adicionados pela equipa), quem se inscreveu com o código e quem tem oferta.
+ * A mesma regra existe no servidor (api/lib.php → guest_create_error).
+ */
+export const canHost = (p: Participant) => !p.hostId && !isCancelled(p) && (p.type === 'finalista' || !p.addedBy || !!p.offer)
 /** Acompanhantes deste aluno (inclui cancelados). */
 export const guestsOf = (db: DB, p: Participant) => db.participants.filter((x) => x.hostId === p.id)
 /** Aluno que adicionou este acompanhante. */

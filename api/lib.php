@@ -460,14 +460,13 @@ const MAX_GUESTS = 10;
 
 /**
  * Um aluno quer adicionar um acompanhante na sua área. Devolve o erro, ou null se pode.
- * Só quem se inscreveu sozinho com o código do evento, ou quem recebeu a inscrição como oferta (não acompanhante, não cancelado).
+ * Todos os finalistas (inscritos com o código ou adicionados pela equipa), quem se inscreveu com o código e quem tem oferta (não acompanhante, não cancelado).
  */
 function guest_create_error(array $me, array $new, array $changed): ?string
 {
   $host = fetch_row('participants', $me['id']);
-  // Exceção: quem recebeu a inscrição como oferta (dada pela administração) também pode
-  if (!$host || !empty($host['hostId']) || (!empty($host['addedBy']) && empty($host['offer'])) || !empty($host['cancelledAt']))
-    return 'Só quem se inscreveu com o código do evento pode adicionar acompanhantes.';
+  if (!$host || !empty($host['hostId']) || (($host['type'] ?? '') !== 'finalista' && !empty($host['addedBy']) && empty($host['offer'])) || !empty($host['cancelledAt']))
+    return 'Só os finalistas com inscrição ativa podem adicionar acompanhantes.';
   $ev = event_obj((string)$host['eventId']);
   if (!$ev || !empty($ev['archived'])) return 'Este evento já não aceita inscrições.';
   $n = (int)one("SELECT COUNT(*) AS n FROM `participants` WHERE `hostId` = ? AND (`cancelledAt` IS NULL OR `cancelledAt` = '')", [$host['id']])['n'];
